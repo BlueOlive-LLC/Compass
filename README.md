@@ -12,6 +12,7 @@ A REST API (C#/.NET 8) for sending and receiving e-invoices over the **DBNAllian
 
 **API docs (live):** https://openinvoice.optimusways.com/docs (DBNAlliance Test network)
 
+**Author & License:** Developed by **Muhammad Rizwan Zahid**, Founder of **Blue Olive LLC** and **Optimus**, under the [MIT License](LICENSE) for the **DBNAlliance** community.
 ---
 
 ## 1. How DBNAlliance works (and what it needs from you)
