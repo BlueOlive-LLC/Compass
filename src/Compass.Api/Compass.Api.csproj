@@ -35,6 +35,14 @@
 
   <ItemGroup>
     <!--
+      Publish transform for the production site (applied by the ProductionSite publish profile: /as4 goes to the
+      production gateway on port 8081). It is read at publish time only, so it is not copied to the output.
+    -->
+    <Content Update="web.ProductionSite.config" CopyToPublishDirectory="Never" CopyToOutputDirectory="Never" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!--
       X509CertificateLoader is built in from .NET 9; this package provides it on .NET 8. Pinned: a floating
       version once left an older DLL in a publish folder that the new build could not load.
     -->
