@@ -1,0 +1,2005 @@
+{
+  "info": {
+    "_postman_id": "5aabf127-0c83-5ddd-8b10-95ebf69f0a2c",
+    "name": "Compass Production",
+    "description": "Compass on https://einvoice.optimusways.com: one collection with three folders.\n\n- 1. Admin (header X-Admin-Key): system check, partners, customers, all messages, audit log.\n- 2. Partner (header X-Partner-Key): a partner application and its own customers.\n- 3. Customer (header X-Api-Key): send and receive documents.\n\nEach folder sends its own key. Keys and IDs saved by one folder's scripts (collection variables) are used by the next, so the usual order is: Admin creates a partner, Partner creates a customer, Customer sends.\n\nTHIS IS PRODUCTION. Registering a customer writes to the real DBNAlliance SML/SMP, and sending an invoice delivers it to a real company's Access Point.\n\nKeys are secrets. Type them only into a variable's Current value (Variables tab of the collection), never into Initial value, and never share or export the collection with keys in it.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "noauth"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Participant and document type IDs contain ':' and '#', which must be percent-encoded in a URL.",
+          "pm.variables.set('lookupIdEncoded', encodeURIComponent(pm.collectionVariables.get('lookupParticipantId') || ''));",
+          "pm.variables.set('documentTypeIdEncoded', encodeURIComponent(pm.collectionVariables.get('documentTypeId') || ''));"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Admin",
+      "description": "The Access Point operator's API (header X-Admin-Key) on https://einvoice.optimusways.com.\n\nSet adminKey in the collection variables (Current value only). The admin key lives on the server in appsettings.Production.json.",
+      "auth": {
+        "type": "apikey",
+        "apikey": [
+          {
+            "key": "key",
+            "value": "X-Admin-Key",
+            "type": "string"
+          },
+          {
+            "key": "value",
+            "value": "{{adminKey}}",
+            "type": "string"
+          },
+          {
+            "key": "in",
+            "value": "header",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "0. Check the system",
+          "item": [
+            {
+              "name": "Health",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/health",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "health"
+                  ]
+                },
+                "description": "No key needed. Should answer Healthy.",
+                "auth": {
+                  "type": "noauth"
+                }
+              }
+            },
+            {
+              "name": "Service info",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    ""
+                  ]
+                },
+                "description": "No key needed. Shows the network (Production).",
+                "auth": {
+                  "type": "noauth"
+                }
+              }
+            },
+            {
+              "name": "Admin status (configuration checklist)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/status",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "status"
+                  ]
+                },
+                "description": "environment should be Production, smlZone sml.dbnalliance.net and checklist []."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('200', () => pm.response.to.have.status(200));",
+                      "if (pm.response.code === 200) {",
+                      "  const r = pm.response.json();",
+                      "  pm.test('Production', () => pm.expect(r.environment).to.eql('Production'));",
+                      "  pm.test('checklist empty', () => pm.expect(r.checklist).to.be.empty);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "1. Partners",
+          "item": [
+            {
+              "name": "List partners",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/partners",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "partners"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Create partner",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/partners",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "partners"
+                  ]
+                },
+                "description": "Returns the partner key ONCE; the script saves partnerId and partnerKey in the collection variables. Give the key to the partner over a safe channel; Compass keeps only its hash.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"{{partnerName}}\",\n  \"contactEmail\": \"{{partnerEmail}}\"\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('201', () => pm.response.to.have.status(201));",
+                      "if (pm.response.code === 201) {",
+                      "  const r = pm.response.json();",
+                      "  pm.collectionVariables.set('partnerId', r.partner.id);",
+                      "  pm.collectionVariables.set('partnerKey', r.partnerKey);  // shown only once",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Get partner",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/partners/{{partnerId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "partners",
+                    "{{partnerId}}"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Update partner",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/partners/{{partnerId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "partners",
+                    "{{partnerId}}"
+                  ]
+                },
+                "description": "Fields: name, contactEmail, active.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"contactEmail\": \"{{partnerEmail}}\"\n}"
+                }
+              }
+            },
+            {
+              "name": "Disable partner",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/partners/{{partnerId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "partners",
+                    "{{partnerId}}"
+                  ]
+                },
+                "description": "The partner key stops working. Its customers' own keys keep working.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"active\": false\n}"
+                }
+              }
+            },
+            {
+              "name": "Enable partner",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/partners/{{partnerId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "partners",
+                    "{{partnerId}}"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"active\": true\n}"
+                }
+              }
+            },
+            {
+              "name": "Rotate partner key",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/partners/{{partnerId}}/rotate-key",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "partners",
+                    "{{partnerId}}",
+                    "rotate-key"
+                  ]
+                },
+                "description": "The old key stops working at once. The script saves the new one as partnerKey."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('200', () => pm.response.to.have.status(200));",
+                      "if (pm.response.code === 200) pm.collectionVariables.set('partnerKey', pm.response.json().partnerKey);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Customers of this partner",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/customers?partnerId={{partnerId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "customers"
+                  ],
+                  "query": [
+                    {
+                      "key": "partnerId",
+                      "value": "{{partnerId}}"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. Customers (managed by the admin directly)",
+          "item": [
+            {
+              "name": "List customers",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/customers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "customers"
+                  ]
+                },
+                "description": "Lists every customer, oldest first. Add ?partnerId=ptn_… to see one partner's customers."
+              }
+            },
+            {
+              "name": "Create customer",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/customers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "customers"
+                  ]
+                },
+                "description": "Creates the customer in Compass only (registerOnNetwork false). Returns its API key and webhook secret ONCE; the test script saves them in the collection variables (customerId, customerKey, webhookSecret).\n\nSet customerName, customerParticipantId and customerEmail in the collection variables first. The Participant ID must be the customer's real ID, e.g. US:EIN::123456789.\n\nwebhookUrl may be empty (the customer then uses the inbox API).",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"{{customerName}}\",\n  \"participantId\": \"{{customerParticipantId}}\",\n  \"contactEmail\": \"{{customerEmail}}\",\n  \"registerOnNetwork\": false,\n  \"webhookUrl\": \"{{webhookUrl}}\"\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('201', () => pm.response.to.have.status(201));",
+                      "if (pm.response.code === 201) {",
+                      "  const r = pm.response.json();",
+                      "  pm.collectionVariables.set('customerId', r.customer.id);",
+                      "  pm.collectionVariables.set('customerKey', r.apiKey);          // shown only once",
+                      "  pm.collectionVariables.set('webhookSecret', r.webhookSecret);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Get customer",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/customers/{{customerId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "customers",
+                    "{{customerId}}"
+                  ]
+                },
+                "description": "Shows the customer, including registration.smlRegistered and registration.smpDocumentTypes."
+              }
+            },
+            {
+              "name": "Update customer",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/customers/{{customerId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "customers",
+                    "{{customerId}}"
+                  ]
+                },
+                "description": "Only the fields you send change. Fields: name, contactEmail, webhookUrl, autoReceiptAcknowledgement, active.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"contactEmail\": \"{{customerEmail}}\"\n}"
+                }
+              }
+            },
+            {
+              "name": "Register customer on the network (PRODUCTION SML/SMP)",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/customers/{{customerId}}/register",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "customers",
+                    "{{customerId}}",
+                    "register"
+                  ]
+                },
+                "description": "Registers the customer's Participant ID in the PRODUCTION DBNAlliance SML and publishes its document types in the SMP, pointing to https://einvoice.optimusways.com/as4. After this, other Access Points can find and send to this customer.\n\nOnly do this for a real customer whose Participant ID you are allowed to register. Check every step in 'results' says success true."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('200', () => pm.response.to.have.status(200));",
+                      "if (pm.response.code === 200) pm.test('all steps succeeded', () => pm.expect(pm.response.json().results.every(s => s.success)).to.be.true);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Rotate customer key",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/customers/{{customerId}}/rotate-key",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "customers",
+                    "{{customerId}}",
+                    "rotate-key"
+                  ]
+                },
+                "description": "Issues a new API key; the old one stops working at once. The script saves the new key as customerKey."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('200', () => pm.response.to.have.status(200));",
+                      "if (pm.response.code === 200) pm.collectionVariables.set('customerKey', pm.response.json().apiKey);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Disable customer",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/customers/{{customerId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "customers",
+                    "{{customerId}}"
+                  ]
+                },
+                "description": "Its API key stops working until it is enabled again. The network registration stays.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"active\": false\n}"
+                }
+              }
+            },
+            {
+              "name": "Enable customer",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/customers/{{customerId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "customers",
+                    "{{customerId}}"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"active\": true\n}"
+                }
+              }
+            }
+          ],
+          "description": "Customers you manage yourself, without a partner. Partner customers are created in the Partner folder."
+        },
+        {
+          "name": "3. Messages and audit",
+          "item": [
+            {
+              "name": "All outbound messages",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/outbound?limit=100",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "outbound"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "100"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "All inbound messages",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/inbound?limit=100",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "inbound"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "100"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Audit log (newest first)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/audit?limit=100",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "audit"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "100"
+                    }
+                  ]
+                },
+                "description": "Filters: targetType (customer|partner), targetId, action, actorId, from, to, beforeId (next page)."
+              }
+            },
+            {
+              "name": "Audit log of the current customer",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/audit?targetId={{customerId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "audit"
+                  ],
+                  "query": [
+                    {
+                      "key": "targetId",
+                      "value": "{{customerId}}"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Audit log of the current partner",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/audit?targetId={{partnerId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "audit"
+                  ],
+                  "query": [
+                    {
+                      "key": "targetId",
+                      "value": "{{partnerId}}"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Lookup a participant on the production network",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/lookup/{{lookupIdEncoded}}?documentTypeId={{documentTypeIdEncoded}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "lookup",
+                    "{{lookupIdEncoded}}"
+                  ],
+                  "query": [
+                    {
+                      "key": "documentTypeId",
+                      "value": "{{documentTypeIdEncoded}}"
+                    }
+                  ]
+                },
+                "description": "Set lookupParticipantId in the collection variables. Shows whether it is registered and which document types it accepts. Read-only."
+              }
+            }
+          ]
+        },
+        {
+          "name": "Danger zone (removes things)",
+          "item": [
+            {
+              "name": "Unregister customer from the network (PRODUCTION SML/SMP)",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/customers/{{customerId}}/unregister",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "customers",
+                    "{{customerId}}",
+                    "unregister"
+                  ]
+                },
+                "description": "Removes the customer's SMP records and SML registration. Other Access Points can then no longer send to it."
+              }
+            },
+            {
+              "name": "Delete customer",
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/customers/{{customerId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "customers",
+                    "{{customerId}}"
+                  ]
+                },
+                "description": "Deletes the customer in Compass; its API key stops working. It does NOT unregister it from the network: run 'Unregister' first if it is registered. Its messages stay in the history."
+              }
+            }
+          ],
+          "description": "Run these only on purpose. Check customerId in the collection variables first."
+        }
+      ]
+    },
+    {
+      "name": "2. Partner",
+      "description": "How a partner application (e.g. Optimus) manages its own customers (header X-Partner-Key) on https://einvoice.optimusways.com.\n\npartnerKey is saved in the collection variables by 'Create partner' in the Admin folder, or the partner types it into the variable's Current value.\n\nA partner only sees its own customers (others answer 404). The partner key cannot send invoices: each customer sends with its own key (Customer folder).",
+      "auth": {
+        "type": "apikey",
+        "apikey": [
+          {
+            "key": "key",
+            "value": "X-Partner-Key",
+            "type": "string"
+          },
+          {
+            "key": "value",
+            "value": "{{partnerKey}}",
+            "type": "string"
+          },
+          {
+            "key": "in",
+            "value": "header",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "1. My partner account and webhook",
+          "item": [
+            {
+              "name": "Who am I",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/partner",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "partner"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Set my webhook",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/partner/webhook",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "partner",
+                    "webhook"
+                  ]
+                },
+                "description": "ONE https URL for the events of all your customers. Returns the signing secret; the script saves it as partnerWebhookSecret. Send \"url\": \"\" to turn the webhook off. Add \"rotateSecret\": true for a new secret.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"url\": \"{{webhookUrl}}\"\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('200', () => pm.response.to.have.status(200));",
+                      "if (pm.response.code === 200) pm.collectionVariables.set('partnerWebhookSecret', pm.response.json().webhookSecret);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Send a test event to my webhook",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/partner/webhook/test",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "partner",
+                    "webhook",
+                    "test"
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('202', () => pm.response.to.have.status(202));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "My webhook deliveries",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/partner/webhook/deliveries?limit=20",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "partner",
+                    "webhook",
+                    "deliveries"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "20"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. My customers",
+          "item": [
+            {
+              "name": "List customers",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/partner/customers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "partner",
+                    "customers"
+                  ]
+                },
+                "description": "Lists the partner's customers, oldest first."
+              }
+            },
+            {
+              "name": "Create customer",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/partner/customers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "partner",
+                    "customers"
+                  ]
+                },
+                "description": "Creates the customer in Compass only (registerOnNetwork false). Returns its API key and webhook secret ONCE; the test script saves them in the collection variables (customerId, customerKey, webhookSecret).\n\nSet customerName, customerParticipantId and customerEmail in the collection variables first. The Participant ID must be the customer's real ID, e.g. US:EIN::123456789.\n\nA partner's customer has no webhook of its own: its events go to the partner webhook.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"{{customerName}}\",\n  \"participantId\": \"{{customerParticipantId}}\",\n  \"contactEmail\": \"{{customerEmail}}\",\n  \"registerOnNetwork\": false\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('201', () => pm.response.to.have.status(201));",
+                      "if (pm.response.code === 201) {",
+                      "  const r = pm.response.json();",
+                      "  pm.collectionVariables.set('customerId', r.customer.id);",
+                      "  pm.collectionVariables.set('customerKey', r.apiKey);          // shown only once",
+                      "  pm.collectionVariables.set('webhookSecret', r.webhookSecret);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Get customer",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/partner/customers/{{customerId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "partner",
+                    "customers",
+                    "{{customerId}}"
+                  ]
+                },
+                "description": "Shows the customer, including registration.smlRegistered and registration.smpDocumentTypes."
+              }
+            },
+            {
+              "name": "Update customer",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/partner/customers/{{customerId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "partner",
+                    "customers",
+                    "{{customerId}}"
+                  ]
+                },
+                "description": "Only the fields you send change. Fields: name, contactEmail, autoReceiptAcknowledgement, active.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"contactEmail\": \"{{customerEmail}}\"\n}"
+                }
+              }
+            },
+            {
+              "name": "Register customer on the network (PRODUCTION SML/SMP)",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/partner/customers/{{customerId}}/register",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "partner",
+                    "customers",
+                    "{{customerId}}",
+                    "register"
+                  ]
+                },
+                "description": "Registers the customer's Participant ID in the PRODUCTION DBNAlliance SML and publishes its document types in the SMP, pointing to https://einvoice.optimusways.com/as4. After this, other Access Points can find and send to this customer.\n\nOnly do this for a real customer whose Participant ID you are allowed to register. Check every step in 'results' says success true."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('200', () => pm.response.to.have.status(200));",
+                      "if (pm.response.code === 200) pm.test('all steps succeeded', () => pm.expect(pm.response.json().results.every(s => s.success)).to.be.true);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Rotate customer key",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/partner/customers/{{customerId}}/rotate-key",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "partner",
+                    "customers",
+                    "{{customerId}}",
+                    "rotate-key"
+                  ]
+                },
+                "description": "Issues a new API key; the old one stops working at once. The script saves the new key as customerKey."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('200', () => pm.response.to.have.status(200));",
+                      "if (pm.response.code === 200) pm.collectionVariables.set('customerKey', pm.response.json().apiKey);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Disable customer",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/partner/customers/{{customerId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "partner",
+                    "customers",
+                    "{{customerId}}"
+                  ]
+                },
+                "description": "Its API key stops working until it is enabled again. The network registration stays.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"active\": false\n}"
+                }
+              }
+            },
+            {
+              "name": "Enable customer",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/partner/customers/{{customerId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "partner",
+                    "customers",
+                    "{{customerId}}"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"active\": true\n}"
+                }
+              }
+            },
+            {
+              "name": "Lookup a participant on the production network",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/lookup/{{lookupIdEncoded}}?documentTypeId={{documentTypeIdEncoded}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "lookup",
+                    "{{lookupIdEncoded}}"
+                  ],
+                  "query": [
+                    {
+                      "key": "documentTypeId",
+                      "value": "{{documentTypeIdEncoded}}"
+                    }
+                  ]
+                },
+                "description": "Set lookupParticipantId in the collection variables. Shows whether it is registered and which document types it accepts. Read-only."
+              }
+            }
+          ]
+        },
+        {
+          "name": "Danger zone (removes things)",
+          "item": [
+            {
+              "name": "Unregister customer from the network (PRODUCTION SML/SMP)",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/partner/customers/{{customerId}}/unregister",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "partner",
+                    "customers",
+                    "{{customerId}}",
+                    "unregister"
+                  ]
+                },
+                "description": "Removes the customer's SMP records and SML registration. Other Access Points can then no longer send to it."
+              }
+            },
+            {
+              "name": "Delete customer",
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/partner/customers/{{customerId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "partner",
+                    "customers",
+                    "{{customerId}}"
+                  ]
+                },
+                "description": "Deletes the customer in Compass; its API key stops working. It does NOT unregister it from the network: run 'Unregister' first if it is registered. Its messages stay in the history."
+              }
+            }
+          ],
+          "description": "Run these only on purpose. Check customerId in the collection variables first."
+        }
+      ]
+    },
+    {
+      "name": "3. Customer",
+      "description": "How a customer (a company with its own Participant ID) sends and receives documents (header X-Api-Key) on https://einvoice.optimusways.com.\n\ncustomerKey is saved in the collection variables by 'Create customer' (Admin or Partner folder), or typed into the variable's Current value.\n\nBefore sending: the customer must be registered on the network, receiverId must be the real partner's Participant ID, and 'Lookup the receiver' must show it accepts the Core Invoice. Use 'Preview' first: it validates without sending.",
+      "auth": {
+        "type": "apikey",
+        "apikey": [
+          {
+            "key": "key",
+            "value": "X-Api-Key",
+            "type": "string"
+          },
+          {
+            "key": "value",
+            "value": "{{customerKey}}",
+            "type": "string"
+          },
+          {
+            "key": "in",
+            "value": "header",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "1. My profile and webhook",
+          "item": [
+            {
+              "name": "My profile",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/me",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "me"
+                  ]
+                },
+                "description": "Name, Participant ID, webhook URL and network registration."
+              }
+            },
+            {
+              "name": "Set my webhook",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/me/webhook",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "me",
+                    "webhook"
+                  ]
+                },
+                "description": "Only for customers without a partner (a partner's customers use the partner webhook; this answers 409). Returns the signing secret.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"url\": \"{{webhookUrl}}\"\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('200', () => pm.response.to.have.status(200));",
+                      "if (pm.response.code === 200) pm.collectionVariables.set('webhookSecret', pm.response.json().webhookSecret);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Send a test event to my webhook",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/me/webhook/test",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "me",
+                    "webhook",
+                    "test"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "My webhook deliveries",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/me/webhook/deliveries?limit=20",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "me",
+                    "webhook",
+                    "deliveries"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "20"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. Send",
+          "item": [
+            {
+              "name": "Lookup the receiver",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/lookup/{{lookupIdEncoded}}?documentTypeId={{documentTypeIdEncoded}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "lookup",
+                    "{{lookupIdEncoded}}"
+                  ],
+                  "query": [
+                    {
+                      "key": "documentTypeId",
+                      "value": "{{documentTypeIdEncoded}}"
+                    }
+                  ]
+                },
+                "description": "Set lookupParticipantId to the same value as receiverId. 'registered' must be true and route.endpoint must be filled."
+              }
+            },
+            {
+              "name": "Preview invoice (validates, does NOT send)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/invoices/preview",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "invoices",
+                    "preview"
+                  ]
+                },
+                "description": "Shows the totals and the UBL that would be sent. Nothing leaves Compass. Add ?format=xml for only the UBL.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"receiverId\": \"{{receiverId}}\",\n  \"invoice\": {\n    \"invoiceNumber\": \"PROD-TEST-001\",\n    \"issueDate\": \"2026-11-02\",\n    \"dueDate\": \"2026-12-02\",\n    \"currency\": \"USD\",\n    \"note\": \"Production connectivity test - not a real invoice, please ignore\",\n    \"purchaseOrderNumber\": \"PO-TEST-001\",\n    \"seller\": {\n      \"name\": \"{{customerName}}\",\n      \"address\": {\n        \"lines\": [\n          \"24 Willie Mays Plz\"\n        ],\n        \"city\": \"San Francisco\",\n        \"postalCode\": \"94107\",\n        \"state\": \"CA\",\n        \"country\": \"US\"\n      },\n      \"contact\": {\n        \"name\": \"Accounts Receivable\",\n        \"email\": \"ar@gadgets.example\"\n      }\n    },\n    \"buyer\": {\n      \"name\": \"Test receiver\",\n      \"address\": {\n        \"lines\": [\n          \"1100 E 9th St.\"\n        ],\n        \"city\": \"Cleveland\",\n        \"postalCode\": \"44114\",\n        \"state\": \"OH\",\n        \"country\": \"US\"\n      },\n      \"contact\": {\n        \"name\": \"E. Presley\"\n      }\n    },\n    \"payment\": {\n      \"meansCode\": \"31\",\n      \"paymentId\": \"PROD-TEST-001\",\n      \"accountNumber\": \"1234567890123\",\n      \"routingNumber\": \"54321\",\n      \"terms\": \"Net 30\"\n    },\n    \"allowanceCharges\": [\n      {\n        \"isCharge\": false,\n        \"reason\": \"Returning customer's discount\",\n        \"amount\": 100.0\n      },\n      {\n        \"isCharge\": true,\n        \"reason\": \"Plastic bag\",\n        \"amount\": 1.0\n      }\n    ],\n    \"taxes\": [\n      {\n        \"categoryCode\": \"LT\",\n        \"amount\": 25.5\n      }\n    ],\n    \"lines\": [\n      {\n        \"quantity\": 1,\n        \"unitCode\": \"EA\",\n        \"unitPrice\": 200.0,\n        \"itemName\": \"Giant ballpoint pen\",\n        \"sellerItemId\": \"PEN-XL\",\n        \"allowanceCharges\": [\n          {\n            \"isCharge\": false,\n            \"reason\": \"March promotion\",\n            \"amount\": 50.0\n          }\n        ]\n      },\n      {\n        \"quantity\": 100,\n        \"unitCode\": \"EA\",\n        \"unitPrice\": 1.0,\n        \"itemName\": \"Jumbo paper sheets\",\n        \"itemDescription\": \"Jumbo paper sheets for use with matching giant ballpoint pen\"\n      }\n    ]\n  }\n}"
+                }
+              }
+            },
+            {
+              "name": "Send invoice (REAL delivery)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "PROD-TEST-001"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/invoices",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "invoices"
+                  ]
+                },
+                "description": "Delivers the invoice to the receiver's Access Point on the production network. The Idempotency-Key header makes a repeat of the same request return the original message instead of sending twice; change it for a new invoice. The script saves outboundId.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"receiverId\": \"{{receiverId}}\",\n  \"invoice\": {\n    \"invoiceNumber\": \"PROD-TEST-001\",\n    \"issueDate\": \"2026-11-02\",\n    \"dueDate\": \"2026-12-02\",\n    \"currency\": \"USD\",\n    \"note\": \"Production connectivity test - not a real invoice, please ignore\",\n    \"purchaseOrderNumber\": \"PO-TEST-001\",\n    \"seller\": {\n      \"name\": \"{{customerName}}\",\n      \"address\": {\n        \"lines\": [\n          \"24 Willie Mays Plz\"\n        ],\n        \"city\": \"San Francisco\",\n        \"postalCode\": \"94107\",\n        \"state\": \"CA\",\n        \"country\": \"US\"\n      },\n      \"contact\": {\n        \"name\": \"Accounts Receivable\",\n        \"email\": \"ar@gadgets.example\"\n      }\n    },\n    \"buyer\": {\n      \"name\": \"Test receiver\",\n      \"address\": {\n        \"lines\": [\n          \"1100 E 9th St.\"\n        ],\n        \"city\": \"Cleveland\",\n        \"postalCode\": \"44114\",\n        \"state\": \"OH\",\n        \"country\": \"US\"\n      },\n      \"contact\": {\n        \"name\": \"E. Presley\"\n      }\n    },\n    \"payment\": {\n      \"meansCode\": \"31\",\n      \"paymentId\": \"PROD-TEST-001\",\n      \"accountNumber\": \"1234567890123\",\n      \"routingNumber\": \"54321\",\n      \"terms\": \"Net 30\"\n    },\n    \"allowanceCharges\": [\n      {\n        \"isCharge\": false,\n        \"reason\": \"Returning customer's discount\",\n        \"amount\": 100.0\n      },\n      {\n        \"isCharge\": true,\n        \"reason\": \"Plastic bag\",\n        \"amount\": 1.0\n      }\n    ],\n    \"taxes\": [\n      {\n        \"categoryCode\": \"LT\",\n        \"amount\": 25.5\n      }\n    ],\n    \"lines\": [\n      {\n        \"quantity\": 1,\n        \"unitCode\": \"EA\",\n        \"unitPrice\": 200.0,\n        \"itemName\": \"Giant ballpoint pen\",\n        \"sellerItemId\": \"PEN-XL\",\n        \"allowanceCharges\": [\n          {\n            \"isCharge\": false,\n            \"reason\": \"March promotion\",\n            \"amount\": 50.0\n          }\n        ]\n      },\n      {\n        \"quantity\": 100,\n        \"unitCode\": \"EA\",\n        \"unitPrice\": 1.0,\n        \"itemName\": \"Jumbo paper sheets\",\n        \"itemDescription\": \"Jumbo paper sheets for use with matching giant ballpoint pen\"\n      }\n    ]\n  }\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('202', () => pm.response.to.have.status(202));",
+                      "if (pm.response.code === 202) pm.collectionVariables.set('outboundId', pm.response.json().id);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Send a ready-made UBL document (REAL delivery)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/xml"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "PROD-DOC-001"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/documents?receiverId={{receiverId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "documents"
+                  ],
+                  "query": [
+                    {
+                      "key": "receiverId",
+                      "value": "{{receiverId}}"
+                    }
+                  ]
+                },
+                "description": "Sends UBL XML unchanged (e.g. a Core Credit Note). Paste the XML as the body. Its cbc:CustomizationID must be a DBNAlliance document type.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "<!-- paste the UBL XML here -->"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (pm.response.code === 202) pm.collectionVariables.set('outboundId', pm.response.json().id);"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "3. Sent documents",
+          "item": [
+            {
+              "name": "List sent documents",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/outbound?limit=50",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "outbound"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "50"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Status of the sent document",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/outbound/{{outboundId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "outbound",
+                    "{{outboundId}}"
+                  ]
+                },
+                "description": "Queued → Sending → Sent (or Retrying / Failed with lastError)."
+              }
+            },
+            {
+              "name": "Sent UBL",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/outbound/{{outboundId}}/ubl",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "outbound",
+                    "{{outboundId}}",
+                    "ubl"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Sent XHE envelope",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/outbound/{{outboundId}}/xhe",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "outbound",
+                    "{{outboundId}}",
+                    "xhe"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Sent attachments",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/outbound/{{outboundId}}/attachments",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "outbound",
+                    "{{outboundId}}",
+                    "attachments"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Retry a failed document",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/outbound/{{outboundId}}/retry",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "outbound",
+                    "{{outboundId}}",
+                    "retry"
+                  ]
+                },
+                "description": "Only for status Failed."
+              }
+            }
+          ]
+        },
+        {
+          "name": "4. Inbox (received documents)",
+          "item": [
+            {
+              "name": "List received documents",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/inbox?limit=50",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "inbox"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "50"
+                    }
+                  ]
+                },
+                "description": "Optional filter: status=Received|Delivered|Acknowledged|Rejected. The script saves the newest id as inboundId."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (pm.response.code === 200 && pm.response.json().length) pm.collectionVariables.set('inboundId', pm.response.json()[0].id);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Received document",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/inbox/{{inboundId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "inbox",
+                    "{{inboundId}}"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Received invoice as JSON",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/inbox/{{inboundId}}/invoice",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "inbox",
+                    "{{inboundId}}",
+                    "invoice"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Received UBL",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/inbox/{{inboundId}}/ubl",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "inbox",
+                    "{{inboundId}}",
+                    "ubl"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Received XHE envelope",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/inbox/{{inboundId}}/xhe",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "inbox",
+                    "{{inboundId}}",
+                    "xhe"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Received attachments",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/inbox/{{inboundId}}/attachments",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "inbox",
+                    "{{inboundId}}",
+                    "attachments"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Download received attachment 1",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/inbox/{{inboundId}}/attachments/1",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "inbox",
+                    "{{inboundId}}",
+                    "attachments",
+                    "1"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Acknowledge (sends a Receipt Acknowledgement to the sender)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/inbox/{{inboundId}}/ack",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "inbox",
+                    "{{inboundId}}",
+                    "ack"
+                  ]
+                },
+                "description": "Marks it processed and sends a DBNAlliance Receipt Acknowledgement back over the network. Set sendReceiptAcknowledgement false to only mark it.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"sendReceiptAcknowledgement\": true,\n  \"note\": \"Received\"\n}"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://einvoice.optimusways.com",
+      "type": "string"
+    },
+    {
+      "key": "adminKey",
+      "value": "",
+      "type": "secret"
+    },
+    {
+      "key": "partnerName",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "partnerEmail",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "partnerId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "partnerKey",
+      "value": "",
+      "type": "secret"
+    },
+    {
+      "key": "partnerWebhookSecret",
+      "value": "",
+      "type": "secret"
+    },
+    {
+      "key": "customerName",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "customerParticipantId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "customerEmail",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "customerId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "customerKey",
+      "value": "",
+      "type": "secret"
+    },
+    {
+      "key": "webhookSecret",
+      "value": "",
+      "type": "secret"
+    },
+    {
+      "key": "webhookUrl",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "receiverId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "lookupParticipantId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "documentTypeId",
+      "value": "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2::Invoice##DBNAlliance-1.0-data-Core",
+      "type": "string"
+    },
+    {
+      "key": "outboundId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "inboundId",
+      "value": "",
+      "type": "string"
+    }
+  ]
+}
