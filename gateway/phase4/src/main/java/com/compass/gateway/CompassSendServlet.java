@@ -11,7 +11,6 @@ import com.helger.base.string.StringHelper;
 import com.helger.base.timing.StopWatch;
 import com.helger.base.wrapper.Wrapper;
 import com.helger.dbnalliance.commons.EDBNAllianceStage;
-import com.helger.dbnalliance.commons.security.DBNAllianceTrustStores;
 import com.helger.peppolid.IDocumentTypeIdentifier;
 import com.helger.peppolid.IParticipantIdentifier;
 import com.helger.peppolid.IProcessIdentifier;
@@ -117,8 +116,8 @@ public class CompassSendServlet extends HttpServlet
       final BDXR2ClientReadOnly aSMPClient = new BDXR2ClientReadOnly (DBNAURLProviderSMP.INSTANCE.getSMPURIOfParticipant (aReceiverID,
                                                                                                                           eStage.getSML ()
                                                                                                                                 .getZoneName ()));
-      // TODO use the DBNAlliance trust store of your stage (same TODO as upstream phase4).
-      aSMPClient.setTrustStore (DBNAllianceTrustStores.Config2023.TRUSTSTORE_PILOT);
+      // Pilot trust store on pilot/test, the configured production trust store on prod (see CompassTrust).
+      aSMPClient.setTrustStore (CompassTrust.smpTrustStore ());
 
       final Wrapper <Phase4Exception> aCaughtEx = new Wrapper <> ();
       eResult = Phase4DBNAllianceSender.xheBuilder ()
@@ -129,7 +128,7 @@ public class CompassSendServlet extends HttpServlet
                                        .receiverParticipantID (aReceiverID)
                                        .fromPartyID (sMySeatID)
                                        .payload (aXHEBytes)
-                                       .apCAChecker (DBNAllianceTrustStores.Config2023.PILOT_CA)
+                                       .apCAChecker (CompassTrust.apCAChecker ())
                                        .smpClient (aSMPClient)
                                        .endpointURLConsumer (aReport::setC3EndpointURL)
                                        .technicalContactConsumer (aReport::setC3TechnicalContact)

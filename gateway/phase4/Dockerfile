@@ -12,8 +12,9 @@ ENV WEBAPP=phase4-dbnalliance-server-webapp
 COPY src/main/java/com/compass/gateway/ ${WEBAPP}/src/main/java/com/compass/gateway/
 COPY src/main/resources/META-INF/services/ ${WEBAPP}/src/main/resources/META-INF/services/
 COPY application.properties ${WEBAPP}/src/main/resources/application.properties
-COPY patch-web-xml.sh /tmp/patch-web-xml.sh
+COPY patch-web-xml.sh patch-listener.sh /tmp/
 RUN sh /tmp/patch-web-xml.sh ${WEBAPP}/src/main/webapp/WEB-INF/web.xml
+RUN sh /tmp/patch-listener.sh ${WEBAPP}/src/main/java/com/helger/phase4/dbnalliance/server/servlet/Phase4DBNAllianceWebAppListener.java
 RUN mvn -B -q -pl ${WEBAPP} -am -DskipTests package
 
 FROM tomcat:11.0-jdk21-temurin

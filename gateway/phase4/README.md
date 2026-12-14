@@ -48,7 +48,16 @@ properties (see `JAVA_OPTS` in `docker-compose.yml`).
 | `phase4.api.requiredtoken` | Must equal `Compass:Transport:Phase4Token`. |
 | `compass.url` / `compass.gatewaytoken` | Where Compass runs, and `Compass:Security:GatewayToken`. |
 | `org.apache.wss4j.crypto.merlin.keystore.*` | Your AP certificate and private key (PKCS#12), mounted at `/keys/ap.p12`. |
-| `org.apache.wss4j.crypto.merlin.truststore.*` | The DBNAlliance trust store for your stage (shipped inside `dbnalliance-commons`). |
+| `org.apache.wss4j.crypto.merlin.truststore.*` | The DBNAlliance trust store for your stage. phase4 ships only the Pilot one (used for `pilot` and `test`). For `prod`, give a PKCS12 file with the DBNAlliance production root and intermediate CA certificates. |
+
+**Trust per stage (`CompassTrust.java`, `patch-listener.sh`).** phase4 4.8.4 always uses the DBNAlliance
+Pilot CA: when it checks the gateway's own certificate at startup, when it checks senders on receipt, and
+in the SMP client. With a production certificate it would refuse to start. The build patches phase4's
+startup code (`patch-listener.sh`) so that all three checks use `CompassTrust`:
+
+- on `pilot` and `test` it keeps the Pilot CA (no change);
+- on `prod` it uses the configured trust store, and refuses to start if that trust store is missing, empty
+  or still the Pilot one.
 
 Expose `/as4` to the internet over HTTPS on port 443. Keep `/compass/send` internal: only Compass
 should be able to reach it.
