@@ -12,7 +12,7 @@ A [REST API](https://github.com/BlueOlive-LLC/Compass) (C#/.NET 8) for sending a
 
 **API docs (live):** https://openinvoice.optimusways.com/docs (DBNAlliance Test network)
 
-**Author & License:** Developed by **Muhammad Rizwan Zahid**, Founder of **Blue Olive LLC** and **Optimus**, under the [MIT License](LICENSE) for the **DBNAlliance** community.
+**Author & License:** Developed by **Muhammad Rizwan Zahid**, Founder & CEO of **Blue Olive LLC**, under the [MIT License](LICENSE) for the **DBNAlliance** community.
 ---
 
 ## 1. How DBNAlliance works (and what it needs from you)
