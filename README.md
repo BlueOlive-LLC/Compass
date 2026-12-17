@@ -1,9 +1,9 @@
 # Compass
 
-A REST API (C#/.NET 8) for sending and receiving e-invoices over the **DBNAlliance** network
+A [REST API](https://github.com/BlueOlive-LLC/Compass) (C#/.NET 8) for sending and receiving e-invoices over the **DBNAlliance** network
 ([published documents](https://github.com/dbnalliance/published-documents)).
 
-- **Send:** POST a simple JSON invoice. Compass checks it, computes the totals and turns it into a
+- **Send:** POST a simple JSON invoice. [Compass](https://github.com/BlueOlive-LLC/Compass) checks it, computes the totals and turns it into a
   DBNAlliance Core Invoice (UBL 2.3). It wraps the invoice in an XHE envelope, finds the receiver on
   the network (SML → SMP) and delivers it over AS4.
 - **Receive:** documents from the network arrive at Compass's network webhook. Compass works out
